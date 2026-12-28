@@ -105,7 +105,7 @@ static class Still
     {
         var acts = new (Act a, float[] t)[] { (Act.idle, new[] { 0, 0.6f, 1.2f, 1.7f }), (Act.walk, new[] { 0, 0.15f, 0.3f, 0.45f }), (Act.run, new[] { 0, 0.1f, 0.2f, 0.3f }), (Act.sit, new[] { 0, 0.8f, 1.6f, 2.4f }), (Act.loading, new[] { 0, 0.4f, 0.9f, 1.3f }), (Act.sleep, new[] { 0.6f, 1.5f, 2.4f, 3.3f }),
             (Act.leftPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.rightPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.bothPaws, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.fall, new[] { 0.2f, 0.5f, 1.4f, 2.4f }), (Act.purr, new[] { 0.2f, 0.7f, 1.0f, 1.5f }), (Act.stretch, new[] { 0.1f, 0.3f, 0.6f, 1.0f }),
-            (Act.meow, new[] { 0.08f, 0.3f, 0.6f, 1.0f }), (Act.roll, new[] { 0, 0.3f, 0.7f, 1.0f }), (Act.drag, new[] { 0, 0.2f, 0.4f, 0.6f }), (Act.wake, new[] { 0.05f, 0.3f, 0.5f, 0.8f }) };
+            (Act.meow, new[] { 0.08f, 0.3f, 0.6f, 1.0f }), (Act.roll, new[] { 0, 0.3f, 0.7f, 1.0f }), (Act.drag, new[] { 0, 0.2f, 0.4f, 0.6f }), (Act.wake, new[] { 0.05f, 0.3f, 0.5f, 0.8f }), (Act.pounce, new[] { 0.08f, 0.25f, 0.42f, 0.68f }) };
         const int cw = 200, chh = 184; var B = Style.Builtins;
         using (var sheet = new Bitmap(cw * 8, chh * 13, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
         {
@@ -189,6 +189,7 @@ static class Sticker
             case Act.stretch: case Act.wake: sx = 1 + Math.Sin(Math.Min(1, t) * Math.PI) * 0.22; sy = 2 - sx; break;
             case Act.loading: rot = Math.Sin(T * 3) * 0.15; break;
             case Act.play: rot = left * 0.08 + Math.Sin(T * 8) * 0.1; y = Math.Abs(Math.Sin(T * 4)) * 7; sy = 1 + Math.Sin(T * 8) * 0.05; sx = 2 - sy; break;
+            case Act.pounce: { double q = Math.Max(0, Math.Min(1, (t - Acts.PounceCrouch) / Acts.PounceFlight)), flight = Math.Sin(q * Math.PI); y = flight * 38; sy = 1 + flight * 0.12; sx = 2 - sy; rot = left * 0.08 * flight; break; }
             default: sy = 1 + Math.Sin(T * 2.4) * 0.025; sx = 2 - sy; break;
         }
         const float D = 78; bool spin = a.act == Act.roll || a.act == Act.fall; float foot = spin ? 0.5f : s.imageFile == null ? 0.2f : 0.08f;

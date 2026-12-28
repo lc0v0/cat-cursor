@@ -2,11 +2,12 @@ using System;
 using System.Runtime.InteropServices;
 using static M;
 
-enum Act { idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, play }
+enum Act { idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, play, pounce }
 enum EyeMode { open = 0, happy = 1, closed = 2, dizzy = 3 }
 
 static class Acts
 {
+    public const float PounceCrouch = 0.14f, PounceFlight = 0.5f, PounceLand = 0.14f;
     public static string Label(this Act a) => Lang.L("move." + a);
     /// Length of one play; null = lasts as long as the situation does.
     public static float? Duration(this Act a)
@@ -20,6 +21,7 @@ static class Acts
             case Act.stretch: return 1.3f;
             case Act.wake: return 0.9f;
             case Act.meow: return 1.1f;
+            case Act.pounce: return PounceCrouch + PounceFlight + PounceLand;
             default: return null;
         }
     }
@@ -91,6 +93,7 @@ sealed class Animator
         else if (a == Act.sit || a == Act.sleep) motion.squash -= 1.4f;
         else if (a == Act.meow || a == Act.purr) motion.squash += 1.8f;
         else if (a == Act.bothPaws) motion.squash += 2.4f;
+        else if (a == Act.pounce) motion.squash += 1.6f;
         else if (a == Act.stretch || a == Act.wake) motion.squash += 1;
         act = a; t = 0;
         if (a == Act.roll) rollAngle = 0;
@@ -117,6 +120,7 @@ sealed class Animator
             case Act.walk: case Act.run: case Act.drag: case Act.roll: rate = 34; break;
             case Act.sleep: case Act.sit: case Act.loading: rate = 11; break;
             case Act.play: rate = 24; break;
+            case Act.pounce: rate = 38; break;
         }
         // Whole-body rotations wrap, so unwind them before blending back.
         if (act != Act.roll && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0; }
@@ -138,6 +142,7 @@ sealed class Animator
                 case Act.purr: case Act.meow: return EyeMode.happy;
                 case Act.fall: return EyeMode.dizzy;
                 case Act.play: return toy.Happy(t) ? EyeMode.happy : EyeMode.open;
+                case Act.pounce: return t > Acts.PounceCrouch && t < Acts.PounceCrouch + Acts.PounceFlight ? EyeMode.happy : EyeMode.open;
                 case Act.wake: return t < 0.55f ? EyeMode.closed : EyeMode.open;
                 case Act.stretch: return t > 0.35f && t < 0.95f ? EyeMode.closed : EyeMode.open;
                 default: return EyeMode.open;
@@ -166,6 +171,7 @@ sealed class Animator
         break; case Act.run: run(ref p);
         break; case Act.sit: sit(ref p);
         break; case Act.play: toy.Pose(ref p, t);
+        break; case Act.pounce: pounce(ref p);
         break; case Act.loading:
             sit(ref p);
             p.headRoll = sin(time * 2.6f) * 0.2f; p.head.y = -sin(time * 2.6f) * 2.5f;
@@ -279,5 +285,30 @@ sealed class Animator
     void bow(ref Pose p) {
         p.hip = new V3(-14, 0, 37); p.chest = new V3(15, 0, 19); p.head = new V3(24, 0, 34); p.headPitch = 0.2f;
         p.fl = new V3(35, 6, 5); p.fr = new V3(35, -6, 5); p.tailUp = 1.2f; p.tailCurl = 0.1f;
+    }
+    void pounce(ref Pose p) {
+        float land = Acts.PounceCrouch + Acts.PounceFlight;
+        if (t < Acts.PounceCrouch)
+        {
+            float k = smooth(t / Acts.PounceCrouch);
+            p.hip = new V3(-11, 0, 22); p.chest = new V3(5, 0, 29); p.head = new V3(17, 0, 47); p.headPitch = -0.12f;
+            p.fl = new V3(21, 7, 5); p.fr = new V3(21, -7, 5); p.hl = new V3(-5, 10, 5); p.hr = new V3(-5, -10, 5);
+            p.hipR = 17; p.chestR = 14; p.squash = 0.09f * k; p.tailUp = 1.35f; p.tailCurl = 0.12f; p.earBack = 0.3f; p.eyeOpen = 0.72f;
+        }
+        else if (t < land)
+        {
+            float q = (t - Acts.PounceCrouch) / Acts.PounceFlight, arc = sin(PI * q);
+            p.lift = 22 * arc; p.hip = new V3(-22, 0, 38 + 6 * arc); p.chest = new V3(16, 0, 39 + 7 * arc); p.head = new V3(32, 0, 56 + 8 * arc);
+            p.fl = new V3(43, 7, 31 + 18 * arc); p.fr = new V3(43, -7, 31 + 18 * arc); p.hl = new V3(-31, 7, 21 + 13 * arc); p.hr = new V3(-31, -7, 21 + 13 * arc);
+            p.hipR = 13.5f; p.chestR = 12.5f; p.headPitch = -0.05f; p.headYaw = 0; p.earBack = 0.75f; p.tailUp = 0.2f + 0.4f * arc; p.tailCurl = 0.05f;
+            p.tailSide = 0; p.tailWave = 0.08f; p.squash = 0.06f - 0.13f * arc;
+        }
+        else
+        {
+            float k = 1 - smooth((t - land) / Acts.PounceLand);
+            p.hip = new V3(-12, 0, 19); p.chest = new V3(4, 0, 27); p.head = new V3(14, 0, 43); p.headPitch = -0.12f;
+            p.fl = new V3(23, 7, 5); p.fr = new V3(23, -7, 5); p.hl = new V3(-3, 10, 5); p.hr = new V3(-3, -10, 5);
+            p.hipR = 17; p.chestR = 14; p.squash = -0.1f * k; p.tailUp = 1.15f; p.tailCurl = 0.08f; p.earBack = 0.2f;
+        }
     }
 }

@@ -51,7 +51,7 @@ static class Program
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
             var model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
-            model.Toggled += () => { if (model.set.enabled) overlay.Start(); else overlay.Stop(); };
+            model.Toggled += () => { if (model.set.enabled) overlay.Start(); else overlay.Stop(model.set.runAway); };
             if (model.set.enabled) overlay.Start();
             if (!args.Contains("--background")) tray.OpenStudio();
             app.SessionEnding += (o, e) => { overlay.Stop(); model.Save(); };

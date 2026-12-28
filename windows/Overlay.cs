@@ -49,10 +49,58 @@ sealed class Ears : NativeWindow, IDisposable
     public void Dispose() => DestroyHandle();
 }
 
+struct ExitPlan
+{
+    public int direction;
+    public double finish, speed;
+}
+
+/// Starts and ends the pet on the current monitor, keeping its whole canvas inside the DPI-scaled desktop coordinates.
+static class ShowMotion
+{
+    public static Native.RECT Monitor(Native.POINT at)
+    {
+        var h = Native.MonitorFromPoint(at, 2); var info = new Native.MONITORINFO { size = 40 };
+        if (h != IntPtr.Zero && Native.GetMonitorInfo(h, ref info)) return info.all;
+        var v = System.Windows.Forms.SystemInformation.VirtualScreen;
+        return new Native.RECT { l = v.Left, t = v.Top, r = v.Right, b = v.Bottom };
+    }
+
+    public static P2 Arrival(Native.RECT monitor, Native.POINT cursor, double scale, double k, int side = 0)
+    {
+        double half = Rig.CanvasW * 0.5 * k + 12, left = monitor.l / scale + half, right = monitor.r / scale - half;
+        if (left > right) left = right = (monitor.l + monitor.r) / (2 * scale);
+        double cx = cursor.x / scale;
+        double start = side < 0 ? left : side > 0 ? right : Math.Abs(cx - left) >= Math.Abs(right - cx) ? left : right;
+        return new P2(start, -cursor.y / scale);
+    }
+
+    public static ExitPlan Departure(Native.RECT monitor, P2 from, double scale, double k)
+    {
+        double middle = (monitor.l + monitor.r) / (2 * scale); int dir = from.x <= middle ? -1 : 1;
+        double edge = (dir < 0 ? monitor.l : monitor.r) / scale, finish = edge + dir * (Rig.CanvasW * 0.5 * k + 18);
+        return new ExitPlan { direction = dir, finish = finish, speed = Math.Max(360, Math.Min(1100, Math.Abs(finish - from.x) / 1.5)) };
+    }
+
+    public static P2 ExitPointer(P2 at, ExitPlan plan, double k)
+    {
+        double lead = Math.Max(78 * k, plan.speed / 11 + 34 * k);
+        return new P2(at.x + plan.direction * lead, at.y);
+    }
+
+    public static double PounceDistance(double speed) => Math.Min(280, Math.Max(220, speed * Acts.PounceFlight));
+
+    public static P2 PounceFlight(P2 from, P2 to, double distance, double speed, float poseTime)
+    {
+        double flight = Math.Max(0, poseTime - Acts.PounceCrouch), q = distance < 0.01 ? 1 : Math.Min(1, speed * flight / distance);
+        return new P2(from.x + (to.x - from.x) * q, from.y + (to.y - from.y) * q);
+    }
+}
+
 /// The cat on the screen. Runs on its own thread, so a busy settings window never makes it stutter.
 sealed class Overlay
 {
-    readonly Model model; Thread thread; volatile bool stop;
+    readonly Model model; Thread thread; volatile bool stop; volatile int leaving;
     readonly ConcurrentQueue<Action> todo = new ConcurrentQueue<Action>();
     public Follower follower; public Yarn yarn;
     public volatile bool HasYarn;
@@ -63,11 +111,22 @@ sealed class Overlay
     public Overlay(Model m) { model = m; }
     public void Start()
     {
-        if (thread != null) return;
-        stop = false; thread = new Thread(() => { try { Loop(); } catch (Exception e) { failed = e; SystemPointer.Restore(true); Program.Oops(e); } }) { IsBackground = true, Name = "cat" };
+        if (thread != null && thread.IsAlive) { leaving = 0; return; }
+        stop = false; leaving = 0; thread = new Thread(() => { try { Loop(); } catch (Exception e) { failed = e; SystemPointer.Restore(true); Program.Oops(e); } }) { IsBackground = true, Name = "cat" };
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
     }
-    public void Stop() { if (thread == null) return; stop = true; if (Thread.CurrentThread != thread) thread.Join(3000); thread = null; HasYarn = false; SystemPointer.Restore(); }
+    public void Stop(bool animate = false)
+    {
+        var t = thread; if (t == null) return;
+        if (Thread.CurrentThread == t) { stop = true; return; }
+        if (animate && t.IsAlive && script == null)
+        {
+            leaving = 1;
+            if (!t.Join(5000)) { stop = true; t.Join(2000); }
+        }
+        else { stop = true; t.Join(3000); }
+        thread = null; leaving = 0; HasYarn = false; SystemPointer.Restore();
+    }
     public void ToggleYarn() => todo.Enqueue(() => { if (yarn.Present) yarn.Remove(); else yarn.Toss(); });
 
     static bool Down(int key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;
@@ -79,8 +138,18 @@ sealed class Overlay
         {
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
-            follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
-            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
+            double k = model.set.size / 100; follower.size = k; bool entering = script == null; int arrivalPhase = entering ? 0 : 2, returnSide = model.set.returnSide, exitPurpose = 0;
+            P2 arrivalFrom = default(P2), arrivalPointer = default(P2), pounceFrom = default(P2), pounceTarget = default(P2); double arrivalTravel = 0, arrivalRun = 0, arrivalSpeed = 0, pounceClock = 0, pounceDistance = 0, exitClock = 0;
+            bool exitStarted = false, typing = false, typingOffscreen = false;
+            ExitPlan exitPlan = default(ExitPlan); int focusStreak = 0;
+            void BeginArrival(int side)
+            {
+                arrivalFrom = ShowMotion.Arrival(ShowMotion.Monitor(at), at, S, k, side); follower.jump(arrivalFrom); follower.anim.play(Act.run, true);
+                arrivalPhase = 0; arrivalTravel = arrivalRun = arrivalSpeed = pounceClock = 0;
+            }
+            if (entering) BeginArrival(returnSide); else { arrivalFrom = new P2(at.x / S + 60, -at.y / S + 30); follower.jump(arrivalFrom); }
+            win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
+            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, away = false, swapped = false, deaf = false, focused = false; uint lastInput = 0; string pointer = "";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -93,39 +162,100 @@ sealed class Overlay
                 if (slow > 0.2)     // things that only need checking a few times a second
                 {
                     slow = 0; swapped = Native.GetSystemMetrics(23) != 0;
-                    double s2 = Native.Scale(at); if (s2 != S) { follower.jump(new P2(follower.pos.x * S / s2, follower.pos.y * S / s2)); S = s2; }     // moved to a screen with another zoom level
+                    double s2 = Native.Scale(at); if (s2 != S)
+                        {
+                            double old = S; follower.jump(new P2(follower.pos.x * old / s2, follower.pos.y * old / s2));
+                            if (arrivalPhase == 0) arrivalFrom = new P2(arrivalFrom.x * old / s2, arrivalFrom.y * old / s2); S = s2;
+                        }     // moved to a screen with another zoom level
                     var v = SystemVolume.Read(); if (v is float a && volume is float b && Math.Abs(a - b) > 0.004f) said = a; volume = v;
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
                     away = script == null && model.set.hideFullscreen && Fullscreen.Now();       // a full-screen game, video or presentation
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
+                    bool rawFocus = script == null && model.set.hideTyping && TextFocus.Active();
+                    if (rawFocus) { focusStreak = focusStreak < 0 ? 1 : Math.Min(2, focusStreak + 1); if (focusStreak >= 2) focused = true; }
+                    else { focusStreak = focusStreak > 0 ? -1 : Math.Max(-2, focusStreak - 1); if (focusStreak <= -2) focused = false; }
                     if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
                 var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0; lastInput = li.time;
-                MouseSample m;
+                k = model.set.size / 100; MouseSample m;
                 if (script != null) { scripted += dt; if (!(script(scripted) is MouseSample x)) { done?.Invoke(); return; } m = x; }
                 else
                 {
                     m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu, typed = typed };
                     said = null;
                 }
-                if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
+                if (typing && (!focused || deaf || !model.set.hideTyping)) typing = false;
+                if (!typing && !typingOffscreen && focused && !deaf && arrivalPhase == 2 && exitPurpose == 0 && !exitStarted)
+                    {
+                        typing = true; if (model.set.typingRun && model.set.runAway) exitPurpose = 2;
+                    }
+                if (leaving != 0) exitPurpose = 1;
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
-                double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
+                if (typingOffscreen)
+                {
+                    if (leaving != 0) break;
+                    if (typing)
+                        {
+                            if (pointer != "own") { SystemPointer.Restore(); pointer = "own"; }
+                            yarn.Remove(); HasYarn = false; win.Present(at.x, at.y, 0); Thread.Sleep(26); continue;
+                        }
+                    typingOffscreen = false; exitStarted = false; exitPurpose = 0; exitClock = 0; BeginArrival(returnSide);
+                }
+
+                bool pounceNow = false;
+                if (exitPurpose != 0)
+                {
+                    if (!exitStarted)
+                    {
+                        exitStarted = true; exitPlan = ShowMotion.Departure(ShowMotion.Monitor(at), follower.pos, S, k);
+                        returnSide = exitPlan.direction; model.set.returnSide = returnSide; model.SaveSoon(); follower.anim.play(Act.run, true); yarn.Remove(); HasYarn = false;
+                    }
+                    m = new MouseSample { p = ShowMotion.ExitPointer(follower.pos, exitPlan, k) }; exitClock += dt;
+                }
+                else if (arrivalPhase == 0)
+                {
+                    var live = m; arrivalPointer = live.p; double path = Math.Max(1, M.hypot(live.p.x - arrivalFrom.x, live.p.y - arrivalFrom.y));
+                    if (arrivalSpeed == 0) arrivalSpeed = Math.Max(480, Math.Min(520, path / 1.6));
+                    arrivalRun += dt; arrivalTravel += arrivalSpeed * dt; double q = Math.Min(1, arrivalTravel / path);
+                    m = new MouseSample { p = new P2(arrivalFrom.x + (live.p.x - arrivalFrom.x) * q, arrivalFrom.y + (live.p.y - arrivalFrom.y) * q) };
+                    pounceNow = q >= 0.55 && M.hypot(follower.pos.x - live.p.x, follower.pos.y - live.p.y) < ShowMotion.PounceDistance(arrivalSpeed) || arrivalRun > 3.2;
+                }
+                else if (arrivalPhase == 1) pounceClock += dt;
+
+                follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var was = follower.pos; follower.step(dt, m);
                 if (script == null && follower.cue is Act cue) model.Sound(cue);
-                if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
+                if (pounceNow)
+                    {
+                        var stand = Rig.ProjectGround(M.cos(follower.anim.heading) * 33, M.sin(follower.anim.heading) * 33);
+                        pounceFrom = was; follower.pos = was; pounceTarget = new P2(arrivalPointer.x - stand.x * k, arrivalPointer.y - (stand.y * k - 1));
+                        pounceDistance = M.hypot(pounceTarget.x - pounceFrom.x, pounceTarget.y - pounceFrom.y);
+                        follower.anim.play(Act.pounce, true); arrivalPhase = 1; pounceClock = 0;
+                    }
+                else if (arrivalPhase == 1)
+                    {
+                        follower.pos = ShowMotion.PounceFlight(pounceFrom, pounceTarget, pounceDistance, arrivalSpeed, (float)pounceClock);
+                        if (pounceClock >= Acts.PounceCrouch + Acts.PounceFlight + Acts.PounceLand + 0.04f) arrivalPhase = 2;
+                    }
+                if (exitStarted && ((exitPlan.direction > 0 ? follower.pos.x >= exitPlan.finish : follower.pos.x <= exitPlan.finish) || exitClock > 3.5))
+                    {
+                        if (exitPurpose == 1) break;
+                        exitPurpose = 0; exitStarted = false; exitClock = 0; typingOffscreen = true; follower.anim.play(Act.idle, true);
+                        if (pointer != "own") { SystemPointer.Restore(); pointer = "own"; } yarn.Remove(); HasYarn = false; win.Present(at.x, at.y, 0); Thread.Sleep(26); continue;
+                    }
 
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
-                string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
+                bool transitioning = exitPurpose != 0 || arrivalPhase < 2;
+                string want = script != null || exitPurpose != 0 || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
                 if (want != pointer || raise > 2) { if (want == "own") SystemPointer.Restore(); else SystemPointer.Replace(want.StartsWith("dot"), S); pointer = want; }
                 if (raise > 2) raise = 0;
 
-                fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
+                fade += ((!transitioning && (typing || away) ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
                 int left = (int)Math.Floor(x0), bottom = (int)Math.Ceiling(y0), w = (int)Math.Ceiling(Rig.CanvasW * z) + 1, h = (int)Math.Ceiling(Rig.CanvasH * z) + 1;
                 if (fade > 0.01 || script != null)
@@ -135,7 +265,7 @@ sealed class Overlay
                 }
                 else win.Present(left, bottom - h, 0);
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
-                yarn.SetVisible(!away);
+                yarn.SetVisible(!away && !transitioning);
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
                 bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play;

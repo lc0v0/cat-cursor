@@ -32,6 +32,8 @@ static class SelfTest
             var p = f.anim.pose; worst = new[] { worst, p.head.Length, p.hip.Length, p.chest.Length, p.fl.Length }.Max(); if (float.IsNaN(worst)) worst = 999; return m;
         }); Check("body holds together", worst < 95, worst);
         f = Fresh(); for (int i = 0; i < 40; i++) { var m = At(900, 500); m.leftClicks = 1; f.step(0.5, m); } Check("survives a slow computer", f.anim.pose.head.Length < 95);
+        var pounce = new Animator(); pounce.play(Act.pounce); float pounceBody = 0, pounceLift = 0; for (int i = 0; i < 60; i++) { pounce.step(1 / 60f); pounceBody = Math.Max(pounceBody, new[] { pounce.pose.head.Length, pounce.pose.fl.Length, pounce.pose.hl.Length }.Max()); pounceLift = Math.Max(pounceLift, pounce.pose.lift); }
+        Check("pounce stays together and leaves the ground", pounceBody < 95 && pounceLift > 12, pounceBody + " " + pounceLift);
         f = Fresh(); Check("slow move walks", Go(1, f, (t, i) => At(500 + 90 * t, 500)).Contains(Act.walk));
         MouseSample Still500(Action<int, Box> c, int i) { var b = new Box { m = At(500, 500) }; c(i, b); return b.m; }
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }
@@ -79,7 +81,7 @@ static class SelfTest
         Check("one sound per volume change", Cues(1, (t, i) => Still500((n, b) => b.m.volume = n == 1 ? 0.5f : (float?)null, i)).SequenceEqual(new[] { Act.meow }));
         Check("hard shake sounds once", Cues(1.6, (t, i) => At(500 + 150 * Math.Sin(t * 2 * Math.PI * 4), 500)).SequenceEqual(new[] { Act.fall })); Check("moving and resting are silent", Cues(60, (t, i) => At(500 + Math.Min(400, 300 * t), 500)).Count == 0);
         var broken = Sounds.Broken(); Check("every sound is there", broken.Length == 0, string.Join(" ", broken));
-        f = Fresh(); Go(0.6, f, (t, i) => At(900, 500)); Go(1.5, f, (t, i) => At(900, 500)); Check("turns back to face you", M.abs(M.wrapAngle(f.anim.heading + 0.8f)) < 0.1f, f.anim.heading);
+        f = Fresh(); Go(0.6, f, (t, i) => At(900, 500)); float heldHeading = f.anim.heading; Go(1.5, f, (t, i) => At(900, 500)); Check("keeps direction when the mouse stops", M.abs(M.wrapAngle(f.anim.heading - heldHeading)) < 0.02f, f.anim.heading);
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
@@ -92,11 +94,18 @@ static class SelfTest
         string blankFile = Path.Combine(Store.Folder, "blank.png"); using (var b = new Bitmap(40, 40, PixelFormat.Format32bppArgb)) b.Save(blankFile, ImageFormat.Png);
         bool refusedBlank = false; try { PicturePet.Make(blankFile, "Blank"); } catch (ArgumentException) { refusedBlank = true; }
         Check("refuses a blank picture", refusedBlank);
-        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.hideFullscreen = false; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && !b1.set.hideFullscreen); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.hideFullscreen = false; a1.set.runAway = false; a1.set.typingRun = true; a1.set.returnSide = -1; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
+        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && !b1.set.hideFullscreen && !b1.set.runAway && b1.set.typingRun && b1.set.returnSide == -1); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         var monitor = new Native.RECT { l = 0, t = 0, r = 1920, b = 1080 };
         Check("recognizes borderless full-screen video", Fullscreen.Covers(monitor, monitor, false)); Check("keeps the cat over a maximized window", !Fullscreen.Covers(monitor, monitor, true));
         Check("ignores a windowed player", !Fullscreen.Covers(new Native.RECT { l = 20, t = 20, r = 1900, b = 1040 }, monitor, false));
+        var arriveMonitor = new Native.RECT { l = 250, t = 150, r = 2650, b = 1650 }; var arrivalStart = ShowMotion.Arrival(arriveMonitor, new Native.POINT { x = 2250, y = 900 }, 1.25, 0.72);
+        Check("scaled arrival starts on the far usable side", arrivalStart.x > 250 / 1.25 && arrivalStart.x < 2250 / 1.25 - 150 && M.hypot(arrivalStart.x - 2250 / 1.25, arrivalStart.y + 900 / 1.25) > 500, arrivalStart.x);
+        Check("departure runs off the nearest scaled edge", ShowMotion.Departure(arriveMonitor, new P2(600, 500), 1.25, 0.72).finish < 250 / 1.25 && ShowMotion.Departure(arriveMonitor, new P2(1800, 500), 1.25, 0.72).finish > 2650 / 1.25);
+        var sameCursor = new Native.POINT { x = 750, y = 900 }; double safeLeft = 250 / 1.25 + Rig.CanvasW * 0.5 * 0.72 + 12, safeRight = 2650 / 1.25 - Rig.CanvasW * 0.5 * 0.72 - 12;
+        Check("arrival can reuse the side it left from", Math.Abs(ShowMotion.Arrival(arriveMonitor, sameCursor, 1.25, 0.72, -1).x - safeLeft) < 0.01 && Math.Abs(ShowMotion.Arrival(arriveMonitor, sameCursor, 1.25, 0.72, 1).x - safeRight) < 0.01);
+        var launch = ShowMotion.PounceFlight(new P2(0, 0), new P2(260, 0), 260, 520, Acts.PounceCrouch + 0.25f);
+        Check("pounce launches from a visible distance and flies at running speed", ShowMotion.PounceDistance(520) == 260 && ShowMotion.PounceDistance(480) == 240 && ShowMotion.PounceDistance(360) == 220 && ShowMotion.PounceDistance(640) == 280 && Math.Abs(launch.x - 130) < 0.01 && ShowMotion.PounceFlight(new P2(0, 0), new P2(260, 0), 260, 520, 0.1f).x == 0);
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
         var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
@@ -141,7 +150,20 @@ static class SelfTest
         foreach (var a in new[] { Act.run, Act.leftPaw, Act.roll, Act.meow, Act.fall }) Check("shows " + a, seen.Contains(a));
 
         // Real input, sent through Windows itself
-        long arrow = SystemPointer.Fingerprint(); seen.Clear(); o = new Overlay(model); o.watch = (t, s, f) => { lock (seen) seen.Add(f.anim.act); };
+        double pounceGap = 0, pounceAtX = 0, pounceAtY = 0, pounceTime = 0, afterPounce = 0, afterX = 0, afterY = 0; bool hadPounce = false, checkedAfterPounce = false;
+        long arrow = SystemPointer.Fingerprint(); seen.Clear(); o = new Overlay(model); o.watch = (t, s, f) =>
+        {
+            lock (seen)
+            {
+                seen.Add(f.anim.act);
+                if (f.anim.act == Act.pounce)
+                {
+                    hadPounce = true; pounceAtX = f.pos.x; pounceAtY = f.pos.y; pounceTime = Math.Max(pounceTime, f.anim.t);
+                    if (pounceGap == 0) { Native.GetCursorPos(out var pp); double sc = Native.Scale(pp); pounceGap = M.hypot(f.pos.x - pp.x / sc, f.pos.y + pp.y / sc); }
+                }
+                else if (hadPounce && !checkedAfterPounce) { afterX = f.pos.x; afterY = f.pos.y; afterPounce = M.hypot(f.pos.x - pounceAtX, f.pos.y - pounceAtY); checkedAfterPounce = true; }
+            }
+        };
         o.Start(); Thread.Sleep(1500); long dot = SystemPointer.Fingerprint(); Check("the arrow turns into a dot", dot != arrow);
         void Send(int x, int y, int data, int flags) => Native.SendInput(1, new[] { new Native.MOUSEINPUT { dx = x, dy = y, data = data, flags = flags } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT)));
         void Move(double x, double y) => Send((int)(x * 65535), (int)(y * 65535), 0, 0x8001);
@@ -152,16 +174,34 @@ static class SelfTest
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
         o.ToggleYarn(); Thread.Sleep(500); Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
         model.set.hidePointer = false; Thread.Sleep(500); Check("shows the arrow when asked", SystemPointer.Fingerprint() == arrow); model.set.hidePointer = true; Thread.Sleep(500);
-        // Typing hides everything, but clicks in an administrator program must not be mistaken for typing.
-        void Key() { foreach (int up in new[] { 0, 2 }) Native.SendInput(1, new[] { new Native.MOUSEINPUT { type = (IntPtr)1, dx = 0x10, dy = up } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT))); }
+        // Selecting an input hides everything; moving the mouse does not bring the cat back until focus leaves the input.
         bool Soon(Func<bool> f) => SpinWait.SpinUntil(() => { Thread.Sleep(30); return f(); }, 3000);
-        Check("asks Windows what it may hear", Reach.Now() == Hearing.all, Reach.Now());
-        Key(); Check("typing hides the dot", Soon(() => SystemPointer.Fingerprint() != dot && SystemPointer.Fingerprint() != arrow));
-        o.hearing = () => Hearing.administrator; Check("the dot is back in an administrator program", Soon(() => SystemPointer.Fingerprint() == dot));
-        Key(); Thread.Sleep(700); Check("and stays there", SystemPointer.Fingerprint() == dot);
-        o.hearing = () => Hearing.elsewhere; Check("the permission screen gets the normal arrow", Soon(() => SystemPointer.Fingerprint() == arrow));
-        o.hearing = () => Hearing.all; Check("and the dot returns after it", Soon(() => SystemPointer.Fingerprint() == dot));
-        o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);
+        bool Pump(Func<bool> f, int millis) { var sw = System.Diagnostics.Stopwatch.StartNew(); do { System.Windows.Forms.Application.DoEvents(); if (f()) return true; Thread.Sleep(25); } while (sw.ElapsedMilliseconds < millis); return f(); }
+        using (var form = new System.Windows.Forms.Form { Width = 360, Height = 170, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = 80, Top = 80, TopMost = true })
+        {
+            var input = new System.Windows.Forms.TextBox { Left = 20, Top = 20, Width = 300 }; var button = new System.Windows.Forms.Button { Left = 20, Top = 70, Width = 100, Text = "Next" };
+            form.Controls.Add(input); form.Controls.Add(button); form.Show(); Native.SetForegroundWindow(form.Handle); form.Activate(); input.Focus();
+            for (int i = 0; i < 10; i++) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(25); }
+            Check("asks Windows what it may hear", Reach.Now() == Hearing.all, Reach.Now());
+            Check("selecting an input hides the dot", Soon(() => SystemPointer.Fingerprint() != dot && SystemPointer.Fingerprint() != arrow));
+            o.hearing = () => Hearing.administrator; Check("the dot is back in an administrator program", Soon(() => SystemPointer.Fingerprint() == dot));
+            Pump(() => false, 700); Check("and stays there", SystemPointer.Fingerprint() == dot);
+            o.hearing = () => Hearing.elsewhere; Check("the permission screen gets the normal arrow", Soon(() => SystemPointer.Fingerprint() == arrow));
+            model.set.typingRun = true; lock (seen) seen.Clear(); o.hearing = () => Hearing.all;
+            Check("selecting an input can run off screen", Pump(() => Saw(Act.run), 3000), string.Join(",", seen)); Pump(() => false, 2000);
+            lock (seen) seen.Clear(); Move(0.6, 0.55); Pump(() => false, 800); Check("stays out while the input remains selected", !Saw(Act.run) && !Saw(Act.pounce), string.Join(",", seen));
+            form.ActiveControl = button; button.Focus(); System.Windows.Forms.Application.DoEvents(); Pump(() => false, 500); lock (seen) seen.Clear();
+            bool backgroundFocus = true; var probe = new Thread(() => backgroundFocus = TextFocus.Active()); probe.SetApartmentState(ApartmentState.STA); probe.Start(); probe.Join(1000);
+            Check("button takes focus from the input", button.Focused && !input.Focused && !TextFocus.Active() && !backgroundFocus, $"{button.Focused},{input.Focused},{TextFocus.Active()},{backgroundFocus}");
+            Check("returns only after the input loses focus", Pump(() => Saw(Act.run) && Saw(Act.pounce), 6000), string.Join(",", seen)); form.Close();
+        }
+        lock (seen) seen.Clear(); var leaving = System.Diagnostics.Stopwatch.StartNew(); o.Stop(true); leaving.Stop();
+        Check("hides by running off screen", leaving.ElapsedMilliseconds >= 350 && Saw(Act.run), $"{leaving.ElapsedMilliseconds} ms"); Check("gives the arrow back while hidden", SystemPointer.Fingerprint() == arrow);
+        lock (seen) { seen.Clear(); pounceGap = 0; pounceTime = 0; hadPounce = false; checkedAfterPounce = false; afterPounce = 0; } o.Start(); Check("shows by running to the mouse and pouncing", Soon(() => Saw(Act.run) && Saw(Act.pounce)), string.Join(",", seen));
+        lock (seen) Check("pounce launches from farther away", pounceGap > 220, pounceGap);
+        Check("pounce lands without bouncing back", SpinWait.SpinUntil(() => { lock (seen) return checkedAfterPounce; }, 2000) && afterPounce < 1.5, afterPounce);
+        model.set.runAway = false; var quick = System.Diagnostics.Stopwatch.StartNew(); o.Stop(model.set.runAway); quick.Stop(); Check("disappearance animation can be turned off", quick.ElapsedMilliseconds < 600, $"{quick.ElapsedMilliseconds} ms");
+        Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);
         File.WriteAllText(Path.Combine(dir, "screen.txt"), log.ToString()); return ok;
     }
 
