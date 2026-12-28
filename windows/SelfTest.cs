@@ -36,6 +36,7 @@ static class SelfTest
         Check("pounce stays together and leaves the ground", pounceBody < 95 && pounceLift > 12, pounceBody + " " + pounceLift);
         float earBack = 0; foreach (Act a in Enum.GetValues(typeof(Act))) { var ears = new Animator(); ears.play(a, true); for (int i = 0; i < 120; i++) { ears.step(1 / 60f); earBack = Math.Max(earBack, ears.pose.earBack); } }
         Check("ears stay clear of the head in every move", earBack <= 0.66f, earBack);
+        Check("ears root on the crown instead of the back of the head", Rig.EarRootX >= 0 && Rig.EarRootY >= 12 && Rig.EarRootZ >= 15 && Rig.EarRootR <= 10);
         f = Fresh(); Check("slow move walks", Go(1, f, (t, i) => At(500 + 90 * t, 500)).Contains(Act.walk));
         MouseSample Still500(Action<int, Box> c, int i) { var b = new Box { m = At(500, 500) }; c(i, b); return b.m; }
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }

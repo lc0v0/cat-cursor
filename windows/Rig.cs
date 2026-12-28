@@ -33,6 +33,7 @@ sealed class RigFrame
 sealed class Rig
 {
     public const float CanvasW = 240, CanvasH = 220, OriginX = 120, OriginY = 58;
+    public const float EarRootX = 0, EarRootY = 12, EarRootZ = 15, EarRootR = 9.5f;
     const float camS = 0.42f, camC = 0.9075f;       // camera looks down about 25 degrees
     public static V2 ProjectGround(float x, float y) => new V2(x, y * camS);
 
@@ -114,10 +115,10 @@ sealed class Rig
             }
             else
             {   // Two bones, wide in the middle, for a leaf shape instead of a spike.
-                float tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55f);
-                V3 mid = H(-2.5f - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5f), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall);
-                Add(H(-2, side * 9, 7), 10.5f, mid, 6.9f, Part.ear, 6, F, 0, 0.5f, side);
-                Add(mid, 6.9f, tip, 1.5f + pose.tuck * 3, Part.ear, 5, F, 0.5f, 1, side);
+                float tall = (19 - 5 * back) * e * (1 - pose.tuck * 0.55f);
+                V3 mid = H(-1 - 4 * back, side * (13 + 2 * back), EarRootZ + tall * 0.5f), tip = H(-3 - 10 * back, side * (15 + 6 * back), EarRootZ + tall);
+                Add(H(EarRootX, side * EarRootY, EarRootZ), EarRootR, mid, 6.8f, Part.ear, 6, F, 0, 0.5f, side);
+                Add(mid, 6.8f, tip, 1.5f + pose.tuck * 3, Part.ear, 5, F, 0.5f, 1, side);
             }
         }
 
