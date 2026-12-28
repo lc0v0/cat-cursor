@@ -37,7 +37,7 @@ static class Toys
                 s.p = new V3(37 + 3 * sin(t * 2.3f), 15 * sin(t * 1.9f), 47 + 9 * sin(t * 3.1f)); s.turn = 0.45f * sin(t * 1.9f + 1.2f) + 0.12f * sin(t * 9); break;
             case Plaything.fish:
             {
-                float u = t % 6.4f; V3 floor = new V3(42, 0, 6), held = new V3(-1, 0, 53);
+                float u = t % 6.4f; V3 floor = new V3(42, 0, 6), held = new V3(24, 0, 50);
                 if (u < 2.1f) { float q = frac(u / 0.7f), hop = 4 * q * (1 - q); s.p = floor + new V3(0, 0, 13 * hop); s.turn = sin(q * 2 * PI) * 0.5f; }
                 else if (u < 5.4f) { float k = smooth((u - 2.1f) / 0.4f); s.p = V3.Mix(floor, held, k) + new V3(0, sin(t * 15) * 0.8f * k, sin(t * 15) * 1.2f * k + 10 * sin(k * PI)); s.turn = k * (0.25f + sin(t * 15) * 0.09f); }
                 else { float k = smooth((u - 5.4f) / 0.5f); s.p = V3.Mix(held, floor, k) + new V3(0, 0, 10 * sin(k * PI)); s.turn = (1 - k) * 0.25f; }
@@ -100,11 +100,12 @@ static class Toys
                     Crouch(ref p); p.head.z += (z - 6) * 0.35f; p.headPitch = -0.3f + (z - 6) * 0.025f;
                     var paw = q < 0.25f ? new V3(38, left ? 3 : -3, 9) : new V3(28, left ? 7 : -7, 5 + 14 * smooth((q - 0.6f) / 0.3f)); if (left) p.fl = paw; else p.fr = paw;
                 }
-                else if (u < 5.4f)      // on its back, hugging and kicking
+                else if (u < 5.4f)      // sitting up and batting the fish between its paws
                 {
-                    float k = sin(t * 15) * 6;
-                    p.rollX = PI * 0.92f; p.lift = 2; p.hip = new V3(-16, 0, 33); p.chest = new V3(12, 0, 34); p.head = new V3(31, 0, 33); p.headPitch = -0.6f; p.headYaw = 0.3f;
-                    p.fl = new V3(13, 9, -4); p.fr = new V3(13, -9, -4); p.hl = new V3(-15 + k, 7, -2); p.hr = new V3(-15 - k, -7, -2); p.tailUp = 0; p.tailCurl = 0.03f; p.tailBase = new V3(-13, 0, 0);
+                    float k = sin(t * 15) * 4;
+                    p.hip = new V3(-9, 0, 19); p.chest = new V3(4, 0, 37); p.head = new V3(9, 0, 61 + sin(t * 12) * 0.7f); p.headPitch = -0.28f;
+                    p.hipR = 18; p.chestR = 14; p.fl = new V3(21 + k * 0.25f, 6, 42 + k); p.fr = new V3(21 - k * 0.25f, -6, 42 - k);
+                    p.hl = new V3(3, 11, 5); p.hr = new V3(3, -11, 5); p.tailBase = new V3(-13, 0, -10); p.tailUp = 0.1f; p.tailCurl = 0.1f;
                 }
                 else Crouch(ref p);
                 break;

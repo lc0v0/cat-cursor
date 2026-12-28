@@ -19,6 +19,7 @@ struct MouseSample
 /// Decides what the cat does and where it stands. Position is the cat's feet.
 sealed class Follower
 {
+    const float Front = -PI / 2;
     public readonly Animator anim = new Animator();
     public P2 pos = new P2(400, 400);
     public double size = 1;             // points per rig unit
@@ -31,6 +32,8 @@ sealed class Follower
     double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14;
     float wanted = -2.3f; bool dragging;
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
+
+    static bool FacesViewer(Act a) => a == Act.sit || a == Act.sleep || a == Act.wake || a == Act.leftPaw || a == Act.rightPaw || a == Act.bothPaws || a == Act.stretch || a == Act.meow || a == Act.roll || a == Act.play;
 
     public void step(double dt, MouseSample m)
     {
@@ -67,8 +70,13 @@ sealed class Follower
             trail = new P2(m.p.x - px / leash * reachLeash, m.p.y - py / leash * reachLeash);
             wanted = (float)Math.Atan2(py / 0.62, px);
         }
-        // Settle facing the viewer, so the body never hides what the pointer is on for long.
-        else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
+        // Settle at 3/4 view while resting; deliberate poses and reactions turn straight towards the viewer.
+        bool prompted = m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.volume is float || m.scroll != 0;
+        bool preparing = toy != Plaything.none && calm > playFrom - 1 || idle > 5;
+        if (!m.left && act != Act.fall && act != Act.purr && (idle > 0.35 || prompted || preparing || FacesViewer(act)))
+        {
+            wanted = FacesViewer(act) || prompted || preparing ? Front : cos(wanted) <= 0 ? -2.35f : -0.8f;
+        }
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
         if (!locked)
         {

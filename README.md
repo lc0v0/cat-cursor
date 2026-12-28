@@ -2,6 +2,8 @@
 
 Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.
 
+> **Windows 中文修改版（v1.4.2）**：新增全屏视频自动隐藏、动作正面朝向、待机玩耍穿插修正，以及根据图片自动创建可编辑宠物。详见 [修改说明](MODIFICATIONS.zh-CN.md)。
+
 ![Characters running and talking](docs/demo.gif)
 
 **[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel

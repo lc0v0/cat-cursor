@@ -98,7 +98,7 @@ sealed class Overlay
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
-                    away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
+                    away = script == null && model.set.hideFullscreen && Fullscreen.Now();       // a full-screen game, video or presentation
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
                     if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
@@ -135,6 +135,7 @@ sealed class Overlay
                 }
                 else win.Present(left, bottom - h, 0);
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
+                yarn.SetVisible(!away);
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
                 bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play;
@@ -156,19 +157,24 @@ sealed class Yarn
         public Action grab, away; public Ball() : base(true) { }
         protected override void WndProc(ref Message m) { if (m.Msg == 0x201) grab(); else if (m.Msg == 0x204) { away(); return; } base.WndProc(ref m); }
     }
-    Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone, red;
+    Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone, red, hidden;
     const double R = 17;
     public bool Present => win != null;
     public bool Moving => win != null && (grabbed || M.hypot(vx, vy) > 3);
 
     public void Toss()
     {
-        Native.GetCursorPos(out var p); S = Native.Scale(p); gone = false;
+        Native.GetCursorPos(out var p); S = Native.Scale(p); gone = false; hidden = false;
         if (win == null) win = new Ball { grab = () => { grabbed = true; vx = vy = 0; }, away = () => gone = true };
         x = lx = p.x; y = ly = p.y; vx = M.random(380, 620) * (M.random(0, 1) < 0.5 ? 1 : -1) * S; vy = M.random(-300, 300) * S;
         Paint(); win.Show(true); win.Raise();
     }
     public void Remove() { win?.Dispose(); win = null; grabbed = false; }
+    public void SetVisible(bool on)
+    {
+        if (win == null || hidden == !on) return;
+        hidden = !on; win.Show(on);
+    }
 
     public void Step(double dt, Native.POINT p, bool held, double scale)
     {

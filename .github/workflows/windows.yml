@@ -1,7 +1,7 @@
 name: Windows app
 on:
   push:
-    branches: [main, windows]
+    branches: [main, windows, windows-optimized]
     paths: ['windows/**', 'Sounds/**', 'Languages/**', '.github/workflows/windows.yml']
 permissions:
   contents: read

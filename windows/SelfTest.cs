@@ -36,6 +36,7 @@ static class SelfTest
         MouseSample Still500(Action<int, Box> c, int i) { var b = new Box { m = At(500, 500) }; c(i, b); return b.m; }
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }
         Check("left click", Does(0.1, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));
+        f = Fresh(); Go(0.35, f, (t, i) => At(520 + 180 * t, 500)); var atClick = At(f.pos.x, f.pos.y); atClick.leftClicks = 1; f.step(1 / 60.0, atClick); Go(0.35, f, (t, i) => At(f.pos.x, f.pos.y)); Check("a reaction turns to face you", M.abs(M.wrapAngle(f.anim.heading + M.PI / 2)) < 0.12f, f.anim.heading);
         f = Fresh(); Check("drag", Go(0.5, f, (t, i) => { var m = At(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }).Contains(Act.drag));
         Go(1, f, (t, i) => At(550, 500)); Check("drag ends", f.anim.act == Act.idle, f.anim.act);
         Check("scroll rolls", Does(0.4, Act.roll, (i, b) => b.m.scroll = 4)); Go(1, f, (t, i) => At(500, 500)); Check("roll ends", f.anim.act == Act.idle, f.anim.act);
@@ -57,9 +58,11 @@ static class SelfTest
         foreach (var toy in Toys.Real)
         {
             f = Left(toy); Go(18, f, (t, i) => At(500, 500)); Check("plays with " + toy, f.anim.act == Act.play && f.anim.toy == toy && f.anim.toyShow > 0.95f);
+            Check(toy + " play faces you", M.abs(M.wrapAngle(f.anim.heading + M.PI / 2)) < 0.1f, f.anim.heading);
             float jump = 0, body = 0; var old = toy.At(0).p; for (int i = 1; i < 3000; i++) { var here = toy.At(i / 120f).p; jump = Math.Max(jump, (here - old).Length); old = here; }
-            var a = new Animator { toys = toy }; a.play(Act.play); for (int i = 0; i < 1500; i++) { a.step(1 / 60f); body = new[] { body, a.pose.head.Length, a.pose.fl.Length, a.pose.hl.Length }.Max(); }
+            float roll = 0; var a = new Animator { toys = toy }; a.play(Act.play); for (int i = 0; i < 1500; i++) { a.step(1 / 60f); body = new[] { body, a.pose.head.Length, a.pose.fl.Length, a.pose.hl.Length }.Max(); roll = Math.Max(roll, Math.Abs(a.pose.rollX)); }
             Check(toy + " moves smoothly", jump < 5 && body < 95, jump + " " + body);
+            Check(toy + " stays upright", roll < 0.08f, roll);
             Go(0.1, f, (t, i) => At(560, 500)); Check("drops the " + toy + " when the mouse moves", f.anim.act != Act.play); Go(0.4, f, (t, i) => At(560, 500)); Check("and it is gone", f.anim.toyShow < 0.02f);
         }
         f = Left(Plaything.none); Check("no toy, no play", !Go(39, f, (t, i) => At(500, 500)).Contains(Act.play)); f = Left(Plaything.any); Go(18, f, (t, i) => At(500, 500)); Check("surprise picks a real toy", Toys.Real.Contains(f.anim.toy) && f.anim.act == Act.play);
@@ -71,8 +74,20 @@ static class SelfTest
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
-        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        string redFile = Path.Combine(Store.Folder, "red_pet.png"), blueFile = Path.Combine(Store.Folder, "blue_pet.png");
+        using (var b = new Bitmap(80, 80)) { using (var g = Graphics.FromImage(b)) g.Clear(Color.FromArgb(216, 58, 50)); b.Save(redFile, ImageFormat.Png); }
+        using (var b = new Bitmap(80, 80)) { using (var g = Graphics.FromImage(b)) g.Clear(Color.FromArgb(51, 102, 204)); b.Save(blueFile, ImageFormat.Png); }
+        var redPet = PicturePet.Make(redFile, PicturePet.NameFor(redFile)); var bluePet = PicturePet.Make(blueFile, PicturePet.NameFor(blueFile));
+        Check("makes an editable pet from a picture", redPet.animal != Animal.picture && redPet.name == "red pet" && !redPet.IsBuiltin && redPet.fur != redPet.fur2, redPet.name + " " + redPet.fur);
+        Check("picture pets keep the main colour", Style.Rgb(redPet.fur).R > Style.Rgb(redPet.fur).B + 60 && Style.Rgb(bluePet.fur).B > Style.Rgb(bluePet.fur).R + 60, redPet.fur + " " + bluePet.fur);
+        string blankFile = Path.Combine(Store.Folder, "blank.png"); using (var b = new Bitmap(40, 40, PixelFormat.Format32bppArgb)) b.Save(blankFile, ImageFormat.Png);
+        bool refusedBlank = false; try { PicturePet.Make(blankFile, "Blank"); } catch (ArgumentException) { refusedBlank = true; }
+        Check("refuses a blank picture", refusedBlank);
+        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.hideFullscreen = false; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
+        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && !b1.set.hideFullscreen); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        var monitor = new Native.RECT { l = 0, t = 0, r = 1920, b = 1080 };
+        Check("recognizes borderless full-screen video", Fullscreen.Covers(monitor, monitor, false)); Check("keeps the cat over a maximized window", !Fullscreen.Covers(monitor, monitor, true));
+        Check("ignores a windowed player", !Fullscreen.Covers(new Native.RECT { l = 20, t = 20, r = 1900, b = 1040 }, monitor, false));
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
         var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));

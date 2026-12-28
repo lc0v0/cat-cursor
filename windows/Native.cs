@@ -46,6 +46,10 @@ static class Native
     [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUT l);
     [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref GUITHREAD g);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(int flags, bool inherit, uint access);
     [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr d);
@@ -55,6 +59,7 @@ static class Native
     [DllImport("advapi32.dll")] public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
     [DllImport("advapi32.dll")] public static extern bool GetTokenInformation(IntPtr token, int what, out int value, int size, out int used);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, int flags);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
     [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr h, int id, int mods, int key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
@@ -65,6 +70,36 @@ static class Native
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
 
     public static double Scale(POINT p) => GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out var x, out _) == 0 && x > 0 ? x / 96.0 : 1;
+}
+
+/// Full-screen videos in browsers and players are usually ordinary borderless windows, not the D3D mode Windows reports separately.
+static class Fullscreen
+{
+    const int GwlStyle = -16, Maximize = 0x01000000, Caption = 0x00C00000, ThickFrame = 0x00040000;
+
+    public static bool Now()
+    {
+        // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE.
+        if (Native.SHQueryUserNotificationState(out int state) == 0 && (state == 2 || state == 3 || state == 4)) return true;
+        return Window(Native.GetForegroundWindow());
+    }
+
+    public static bool Window(IntPtr h)
+    {
+        if (h == IntPtr.Zero || !Native.IsWindowVisible(h) || Native.IsIconic(h) || !Native.GetWindowRect(h, out var w)) return false;
+        var m = Native.MonitorFromWindow(h, 2); var info = new Native.MONITORINFO { size = 40 };
+        if (m == IntPtr.Zero || !Native.GetMonitorInfo(m, ref info)) return false;
+        int style = Native.GetWindowLong(h, GwlStyle);
+        bool framedMaximized = (style & Maximize) != 0 && (style & Caption) == Caption && (style & ThickFrame) != 0;
+        return Covers(w, info.all, framedMaximized);
+    }
+
+    public static bool Covers(Native.RECT w, Native.RECT monitor, bool framedMaximized)
+    {
+        if (framedMaximized) return false;       // A normally maximized window still leaves the taskbar in front of it.
+        const int slack = 2;
+        return w.l <= monitor.l + slack && w.t <= monitor.t + slack && w.r >= monitor.r - slack && w.b >= monitor.b - slack;
+    }
 }
 
 /// How much of the mouse Windows lets us hear right now.
