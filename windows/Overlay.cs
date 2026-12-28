@@ -139,9 +139,9 @@ sealed class Overlay
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             double k = model.set.size / 100; follower.size = k; bool entering = script == null; int arrivalPhase = entering ? 0 : 2, returnSide = model.set.returnSide, exitPurpose = 0;
-            P2 arrivalFrom = default(P2), arrivalPointer = default(P2), pounceFrom = default(P2), pounceTarget = default(P2); double arrivalTravel = 0, arrivalRun = 0, arrivalSpeed = 0, pounceClock = 0, pounceDistance = 0, exitClock = 0;
+            P2 arrivalFrom = default(P2), arrivalPointer = default(P2), pounceFrom = default(P2), pounceTarget = default(P2); double arrivalTravel = 0, arrivalRun = 0, arrivalSpeed = 0, pounceClock = 0, pounceDistance = 0, exitClock = 0, lastKeyboardAt = -10;
             bool exitStarted = false, typing = false, typingOffscreen = false;
-            ExitPlan exitPlan = default(ExitPlan); int focusStreak = 0;
+            ExitPlan exitPlan = default(ExitPlan); int focusStreak = 0; P2? pointerLast = null;
             void BeginArrival(int side)
             {
                 arrivalFrom = ShowMotion.Arrival(ShowMotion.Monitor(at), at, S, k, side); follower.jump(arrivalFrom); follower.anim.play(Act.run, true);
@@ -166,6 +166,7 @@ sealed class Overlay
                         {
                             double old = S; follower.jump(new P2(follower.pos.x * old / s2, follower.pos.y * old / s2));
                             if (arrivalPhase == 0) arrivalFrom = new P2(arrivalFrom.x * old / s2, arrivalFrom.y * old / s2); S = s2;
+                            if (pointerLast is P2 pp) pointerLast = new P2(pp.x * old / s2, pp.y * old / s2);
                         }     // moved to a screen with another zoom level
                     var v = SystemVolume.Read(); if (v is float a && volume is float b && Math.Abs(a - b) > 0.004f) said = a; volume = v;
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
@@ -176,20 +177,23 @@ sealed class Overlay
                     bool rawFocus = script == null && model.set.hideTyping && TextFocus.Active();
                     if (rawFocus) { focusStreak = focusStreak < 0 ? 1 : Math.Min(2, focusStreak + 1); if (focusStreak >= 2) focused = true; }
                     else { focusStreak = focusStreak > 0 ? -1 : Math.Max(-2, focusStreak - 1); if (focusStreak <= -2) focused = false; }
+                    if (!rawFocus && !focused) lastKeyboardAt = -10;
                     if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
-                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0; lastInput = li.time;
+                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool inputChanged = li.time != lastInput; lastInput = li.time;
                 k = model.set.size / 100; MouseSample m;
                 if (script != null) { scripted += dt; if (!(script(scripted) is MouseSample x)) { done?.Invoke(); return; } m = x; }
                 else
                 {
-                    m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu, typed = typed };
+                    var point = new P2(at.x / S, -at.y / S); bool mouseMoved = pointerLast is P2 pp && M.hypot(point.x - pp.x, point.y - pp.y) > 0.5; pointerLast = point;
+                    bool typed = inputChanged && !mouseMoved && ears.events == 0; if (typed) lastKeyboardAt = now;
+                    m = new MouseSample { p = point, left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu, typed = typed };
                     said = null;
                 }
                 if (typing && (!focused || deaf || !model.set.hideTyping)) typing = false;
-                if (!typing && !typingOffscreen && focused && !deaf && arrivalPhase == 2 && exitPurpose == 0 && !exitStarted)
+                if (!typing && !typingOffscreen && focused && !deaf && now - lastKeyboardAt < 0.8 && arrivalPhase == 2 && exitPurpose == 0 && !exitStarted)
                     {
                         typing = true; if (model.set.typingRun && model.set.runAway) exitPurpose = 2;
                     }
@@ -223,7 +227,8 @@ sealed class Overlay
                     if (arrivalSpeed == 0) arrivalSpeed = Math.Max(480, Math.Min(520, path / 1.6));
                     arrivalRun += dt; arrivalTravel += arrivalSpeed * dt; double q = Math.Min(1, arrivalTravel / path);
                     m = new MouseSample { p = new P2(arrivalFrom.x + (live.p.x - arrivalFrom.x) * q, arrivalFrom.y + (live.p.y - arrivalFrom.y) * q) };
-                    pounceNow = q >= 0.55 && M.hypot(follower.pos.x - live.p.x, follower.pos.y - live.p.y) < ShowMotion.PounceDistance(arrivalSpeed) || arrivalRun > 3.2;
+                    double launch = ShowMotion.PounceDistance(arrivalSpeed) + arrivalSpeed * Math.Min(dt, 0.05);
+                    pounceNow = q >= 0.55 && M.hypot(follower.pos.x - live.p.x, follower.pos.y - live.p.y) < launch || arrivalRun > 3.2;
                 }
                 else if (arrivalPhase == 1) pounceClock += dt;
 

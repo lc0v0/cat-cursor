@@ -174,7 +174,8 @@ static class SelfTest
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
         o.ToggleYarn(); Thread.Sleep(500); Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
         model.set.hidePointer = false; Thread.Sleep(500); Check("shows the arrow when asked", SystemPointer.Fingerprint() == arrow); model.set.hidePointer = true; Thread.Sleep(500);
-        // Selecting an input hides everything; moving the mouse does not bring the cat back until focus leaves the input.
+        // Typing in an input hides everything; moving the mouse does not bring the cat back until focus leaves the input.
+        void Key() { foreach (int up in new[] { 0, 2 }) Native.SendInput(1, new[] { new Native.MOUSEINPUT { type = (IntPtr)1, dx = 0x10, dy = up } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT))); }
         bool Soon(Func<bool> f) => SpinWait.SpinUntil(() => { Thread.Sleep(30); return f(); }, 3000);
         bool Pump(Func<bool> f, int millis) { var sw = System.Diagnostics.Stopwatch.StartNew(); do { System.Windows.Forms.Application.DoEvents(); if (f()) return true; Thread.Sleep(25); } while (sw.ElapsedMilliseconds < millis); return f(); }
         using (var form = new System.Windows.Forms.Form { Width = 360, Height = 170, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = 80, Top = 80, TopMost = true })
@@ -183,12 +184,15 @@ static class SelfTest
             form.Controls.Add(input); form.Controls.Add(button); form.Show(); Native.SetForegroundWindow(form.Handle); form.Activate(); input.Focus();
             for (int i = 0; i < 10; i++) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(25); }
             Check("asks Windows what it may hear", Reach.Now() == Hearing.all, Reach.Now());
-            Check("selecting an input hides the dot", Soon(() => SystemPointer.Fingerprint() != dot && SystemPointer.Fingerprint() != arrow));
+            Pump(() => false, 900); Check("selecting an input without typing keeps the pet visible", SystemPointer.Fingerprint() == dot);
+            form.ActiveControl = button; button.Focus(); Pump(() => false, 900); Check("switching to a desktop-like control does not hide", SystemPointer.Fingerprint() == dot);
+            form.ActiveControl = input; input.Focus(); Pump(() => false, 900); Key();
+            Check("typing in an input hides the dot", Soon(() => SystemPointer.Fingerprint() != dot && SystemPointer.Fingerprint() != arrow));
             o.hearing = () => Hearing.administrator; Check("the dot is back in an administrator program", Soon(() => SystemPointer.Fingerprint() == dot));
-            Pump(() => false, 700); Check("and stays there", SystemPointer.Fingerprint() == dot);
+            Key(); Pump(() => false, 700); Check("and stays there", SystemPointer.Fingerprint() == dot);
             o.hearing = () => Hearing.elsewhere; Check("the permission screen gets the normal arrow", Soon(() => SystemPointer.Fingerprint() == arrow));
-            model.set.typingRun = true; lock (seen) seen.Clear(); o.hearing = () => Hearing.all;
-            Check("selecting an input can run off screen", Pump(() => Saw(Act.run), 3000), string.Join(",", seen)); Pump(() => false, 2000);
+            model.set.typingRun = true; lock (seen) seen.Clear(); o.hearing = () => Hearing.all; Key();
+            Check("typing in an input can run off screen", Pump(() => Saw(Act.run), 3000), string.Join(",", seen)); Pump(() => false, 2000);
             lock (seen) seen.Clear(); Move(0.6, 0.55); Pump(() => false, 800); Check("stays out while the input remains selected", !Saw(Act.run) && !Saw(Act.pounce), string.Join(",", seen));
             form.ActiveControl = button; button.Focus(); System.Windows.Forms.Application.DoEvents(); Pump(() => false, 500); lock (seen) seen.Clear();
             bool backgroundFocus = true; var probe = new Thread(() => backgroundFocus = TextFocus.Active()); probe.SetApartmentState(ApartmentState.STA); probe.Start(); probe.Join(1000);
