@@ -128,7 +128,7 @@ sealed class Animator
         Pose.Spring(ref pose, ref motion, goal, rate, min(dt, 0.05f));
         if (act == Act.roll) { pose.rollY = goal.rollY; motion.rollY = 0; }
         pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck);
-        pose.earBack = clamp(pose.earBack, -0.15f, 1);
+        pose.earBack = clamp(pose.earBack, -0.15f, 0.65f);
         if (act != Act.roll) { pose.tailUp = max(-0.35f, pose.tailUp); pose.tailCurl = max(-0.12f, pose.tailCurl); }
     }
 
@@ -300,7 +300,7 @@ sealed class Animator
             float q = (t - Acts.PounceCrouch) / Acts.PounceFlight, arc = sin(PI * q);
             p.lift = 22 * arc; p.hip = new V3(-22, 0, 38 + 6 * arc); p.chest = new V3(16, 0, 39 + 7 * arc); p.head = new V3(32, 0, 56 + 8 * arc);
             p.fl = new V3(43, 7, 31 + 18 * arc); p.fr = new V3(43, -7, 31 + 18 * arc); p.hl = new V3(-31, 7, 21 + 13 * arc); p.hr = new V3(-31, -7, 21 + 13 * arc);
-            p.hipR = 13.5f; p.chestR = 12.5f; p.headPitch = -0.05f; p.headYaw = 0; p.earBack = 0.75f; p.tailUp = 0.2f + 0.4f * arc; p.tailCurl = 0.05f;
+            p.hipR = 13.5f; p.chestR = 12.5f; p.headPitch = -0.05f; p.headYaw = 0; p.earBack = 0.35f; p.tailUp = 0.2f + 0.4f * arc; p.tailCurl = 0.05f;
             p.tailSide = 0; p.tailWave = 0.08f; p.squash = 0.06f - 0.13f * arc;
         }
         else
