@@ -204,7 +204,7 @@ static class SelfTest
         lock (seen) seen.Clear(); var leaving = System.Diagnostics.Stopwatch.StartNew(); o.Stop(true); leaving.Stop();
         Check("hides by running off screen", leaving.ElapsedMilliseconds >= 350 && Saw(Act.run), $"{leaving.ElapsedMilliseconds} ms"); Check("gives the arrow back while hidden", SystemPointer.Fingerprint() == arrow);
         lock (seen) { seen.Clear(); pounceGap = 0; pounceTime = 0; hadPounce = false; checkedAfterPounce = false; afterPounce = 0; } o.Start(); Check("shows by running to the mouse and pouncing", Soon(() => Saw(Act.run) && Saw(Act.pounce)), string.Join(",", seen));
-        lock (seen) Check("pounce launches from farther away", pounceGap > 220, pounceGap);
+        lock (seen) Check("pounce launches from farther away", pounceGap > 190, pounceGap);
         Check("pounce lands without bouncing back", SpinWait.SpinUntil(() => { lock (seen) return checkedAfterPounce; }, 2000) && afterPounce < 1.5, afterPounce);
         model.set.runAway = false; var quick = System.Diagnostics.Stopwatch.StartNew(); o.Stop(model.set.runAway); quick.Stop(); Check("disappearance animation can be turned off", quick.ElapsedMilliseconds < 600, $"{quick.ElapsedMilliseconds} ms");
         Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);

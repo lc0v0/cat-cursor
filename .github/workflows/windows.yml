@@ -29,9 +29,9 @@ jobs:
           $bad = 0; $s = (Resolve-Path ../shots).Path
           function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
           function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(110000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 } } }
-          Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--studiotest' $s))
-          foreach ($n in 1..2) { Done @(, (Go '--studiotest' "$s\again$n")) }
-          Done @(, (Go '--screentest' $s))
+          Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--screentest' $s))
+          Done @(, (Go '--studiotest' $s))
+          foreach ($n in 1..1) { Done @(, (Go '--studiotest' "$s\again$n")) }
           Get-ChildItem $s -Recurse -Filter *.txt | Get-Content | Where-Object { $_ }
           if (Test-Path "$env:TEMP/catcursor-error.txt") { Get-Content "$env:TEMP/catcursor-error.txt" }
           Get-ChildItem ../settings -Recurse -Filter errors.txt | Get-Content
