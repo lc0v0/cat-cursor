@@ -99,14 +99,20 @@ sealed unsafe class Renderer
     }
 
     /// Fills the surface with one frame. `ox`, `oy` is the canvas point at the bottom left corner.
-    public void Draw(RigFrame f, Surface to, float scale, float ox = 0, float oy = 0)
+    public void Draw(RigFrame f, Surface to, float scale, float ox = 0, float oy = 0, bool over = false)
     {
         lock (this)
         {
-            if (!Try(f, to, scale, ox, oy)) { Reset(); if (!Try(f, to, scale, ox, oy)) throw new InvalidOperationException("The graphics driver stopped responding"); }
+            if (!Try(f, to, scale, ox, oy, over)) { Reset(); if (!Try(f, to, scale, ox, oy, over)) throw new InvalidOperationException("The graphics driver stopped responding"); }
         }
     }
-    bool Try(RigFrame f, Surface to, float scale, float ox, float oy)
+    static uint Over(uint source, uint under)
+    {
+        uint a = source >> 24; if (a == 0) return under; if (a == 255) return source;
+        uint inv = 255 - a; uint Blend(uint top, uint bottom) => Math.Min(255u, top + (bottom * inv + 127) / 255);
+        return Blend(source & 255, under & 255) | Blend(source >> 8 & 255, under >> 8 & 255) << 8 | Blend(source >> 16 & 255, under >> 16 & 255) << 16 | Blend(a, under >> 24) << 24;
+    }
+    bool Try(RigFrame f, Surface to, float scale, float ox, float oy, bool over)
     {
         var u = f.u; int n = Math.Min(100, f.prims.Count);
         u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;
@@ -131,7 +137,12 @@ sealed unsafe class Renderer
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Fn(ctx, 47))(ctx, t.staging, t.tex);
         Mapped m;
         if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Fn(ctx, 14))(ctx, t.staging, 0, 1, 0, &m) < 0) return false;
-        for (int y = 0; y < to.h; y++) System.Buffer.MemoryCopy((byte*)m.data + y * m.row, (byte*)to.bits + y * to.w * 4, to.w * 4, to.w * 4);
+        if (!over) for (int y = 0; y < to.h; y++) System.Buffer.MemoryCopy((byte*)m.data + y * m.row, (byte*)to.bits + y * to.w * 4, to.w * 4, to.w * 4);
+        else for (int y = 0; y < to.h; y++)
+            {
+                uint* src = (uint*)((byte*)m.data + y * m.row), dst = (uint*)((byte*)to.bits + y * to.w * 4);
+                for (int x = 0; x < to.w; x++) dst[x] = Over(src[x], dst[x]);
+            }
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Fn(ctx, 15))(ctx, t.staging, 0);
         return true;
     }

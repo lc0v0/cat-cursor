@@ -2,7 +2,7 @@
 
 Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.
 
-> **Windows 中文修改版（v1.4.3）**：新增全屏视频自动隐藏、待机玩耍穿插修正，以及根据图片自动创建可编辑宠物。详见 [修改说明](MODIFICATIONS.zh-CN.md)。
+> **Windows 中文修改版（v1.4.4）**：新增全屏视频自动隐藏、背对时道具遮挡与待机玩耍穿插修正，以及根据图片自动创建可编辑宠物。详见 [修改说明](MODIFICATIONS.zh-CN.md)。
 
 ![Characters running and talking](docs/demo.gif)
 

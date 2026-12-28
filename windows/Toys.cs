@@ -16,6 +16,8 @@ static class Toys
     public static readonly Plaything[] Real = { Plaything.yarn, Plaything.mouse, Plaything.feather, Plaything.fish };
     public static Plaything Read(string s) => Enum.TryParse(s, out Plaything p) && Enum.IsDefined(typeof(Plaything), p) ? p : Plaything.yarn;
     public static Plaything Pick(this Plaything p) => p == Plaything.any ? Real[Math.Min(3, (int)random(0, 4))] : p == Plaything.none ? Plaything.yarn : p;
+    /// A forward toy is behind the body while the cat faces away from the viewer.
+    public static bool Behind(Animator a) => sin(a.heading) > 0.08f;
 
     /// One tap of the ball: from which side, how far along, and whether it flies up this time.
     static void Bat(float t, out float side, out float q, out bool high) { float c = t / 0.75f; int n = (int)c; side = n % 2 == 0 ? 1 : -1; q = frac(c); high = n % 5 == 4; }
