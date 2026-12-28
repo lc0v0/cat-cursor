@@ -1,6 +1,6 @@
 # Windows 中文修改版说明
 
-本仓库基于 `brocketdesign/cat-cursor` 的 Windows 1.4.0 版本（上游提交 `d85b52bf5a2cacb38d179bf348e74ae5f6b8e441`）修改，当前修改版版本号为 **1.5.5**。上游原有提交历史和署名均保留。
+本仓库基于 `brocketdesign/cat-cursor` 的 Windows 1.4.0 版本（上游提交 `d85b52bf5a2cacb38d179bf348e74ae5f6b8e441`）修改，当前修改版版本号为 **1.5.6**。上游原有提交历史和署名均保留。
 
 ## 修改内容
 
@@ -85,7 +85,7 @@ dotnet build windows -c Release -o windows/out
 
 ## 发布文件
 
-GitHub Release 中的 `Cat-Cursor-Windows-Optimized-v1.5.5.zip` 包含已验证的 Windows 1.5.5 单文件程序。程序未数字签名，首次运行时 Windows 可能提示“更多信息 → 仍要运行”。
+GitHub Release 中的 `Cat-Cursor-Windows-Optimized-v1.5.6.zip` 包含已验证的 Windows 1.5.6 单文件程序。程序未数字签名，首次运行时 Windows 可能提示“更多信息 → 仍要运行”。
 
 ## 上游与致谢
 

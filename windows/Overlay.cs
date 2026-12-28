@@ -227,7 +227,7 @@ sealed class Overlay
                     if (arrivalSpeed == 0) arrivalSpeed = Math.Max(480, Math.Min(520, path / 1.6));
                     arrivalRun += dt; arrivalTravel += arrivalSpeed * dt; double q = Math.Min(1, arrivalTravel / path);
                     m = new MouseSample { p = new P2(arrivalFrom.x + (live.p.x - arrivalFrom.x) * q, arrivalFrom.y + (live.p.y - arrivalFrom.y) * q) };
-                    double launch = ShowMotion.PounceDistance(arrivalSpeed) + arrivalSpeed * Math.Min(dt, 0.05);
+                    double launch = ShowMotion.PounceDistance(arrivalSpeed) + arrivalSpeed * Math.Min(dt, 0.05) * 2;
                     pounceNow = q >= 0.55 && M.hypot(follower.pos.x - live.p.x, follower.pos.y - live.p.y) < launch || arrivalRun > 3.2;
                 }
                 else if (arrivalPhase == 1) pounceClock += dt;
